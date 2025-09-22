@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Leaflet JS</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <style>
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+        }
+
+        #map {
+            width: 100%;
+            height: 100vh;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
+    <script>
+        var map = L.map("map").setView([-8.384208, 122.9772431], 10);
+
+        var basemap = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution:
+                '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        });
+        basemap.addTo(map);
+
+        // ================== PANES ==================
+        map.createPane('paneBataskecamatan');
+        map.getPane('paneBataskecamatan').style.zIndex = 400;
+
+        map.createPane('paneJalan');
+        map.getPane('paneJalan').style.zIndex = 650; // lebih tinggi supaya jalan di atas
+
+        // ================== LAYER GLOBAL ==================
+        let toponimi = L.layerGroup();
+        var jalan;
+        var bataskecamatan;
+
+        // ================= TOPONIMI =================
+        fetch('data/toponimi.geojson')
+            .then(response => response.json())
+            .then(data => {
+                L.geoJSON(data, {
+                    onEachFeature: function (feature, layer) {
+                        var popup_content =
+                            "Nama: " + feature.properties.TOPONIMI + "<br>" +
+                            "Koordinat: " +
+                            feature.geometry.coordinates[1] + ", " +
+                            feature.geometry.coordinates[0];
+                        layer.bindPopup(popup_content);
+                        layer.bindTooltip(feature.properties.TOPONIMI, {
+                            direction: "right"
+                        });
+                    },
+                    pointToLayer: function (feature, latlng) {
+                        return L.marker(latlng, {
+                            icon: L.icon({
+                                iconUrl: "home_marker.png",
+                                iconSize: [38, 38],
+                                iconAnchor: [19, 38],
+                                popupAnchor: [0, -38],
+                                tooltipAnchor: [10, -20],
+                            }),
+                        });
+                    }
+                }).addTo(toponimi);
+
+                toponimi.addTo(map);
+
+                // ================= JALAN =================
+                jalan = L.geoJSON(null, {
+                    pane: 'paneJalan',
+                    style: function (feature) {
+                        if (feature.properties && feature.properties.WARNA === "merah") {
+                            return { color: "red", weight: 3 };
+                        } else {
+                            return { color: "blue", weight: 2 };
+                        }
+                    },
+                    onEachFeature: function (feature, layer) {
+                        var popup_content = "Fungsi: " + feature.properties.fungsi + "<br>" +
+                            "Panjang (m): " + feature.properties.panjang_m;
+                        layer.bindPopup(popup_content);
+
+                        layer.on({
+                            mouseover: function (e) {
+                                layer.bindTooltip(feature.properties.NAMA_UNSUR, {
+                                    direction: "auto",
+                                    sticky: true
+                                }).openTooltip(e.latlng);
+                            }
+                        });
+                    }
+                });
+
+                $.getJSON("data/jalan.geojson", function (data) {
+                    jalan.addData(data);
+                    map.addLayer(jalan);
+                });
+
+                // ================= BATAS KECAMATAN =================
+                bataskecamatan = L.geoJSON(null, {
+                    pane: 'paneBataskecamatan',
+                    style: function (feature) {
+                        if (feature.properties.Penduduk <= 15000) {
+                            return {
+                                opacity: 1,
+                                color: 'black',
+                                weight: 1.0,
+                                fillOpacity: 0.7,
+                                fillColor: '#ffffb2'
+                            }
+                        } else if (feature.properties.Penduduk > 15000 && feature.properties.Penduduk <= 30000) {
+                            return {
+                                opacity: 1,
+                                color: 'black',
+                                weight: 1.0,
+                                fillOpacity: 0.7,
+                                fillColor: '#fd8d3c'
+                            }
+                        } else if (feature.properties.Penduduk > 30000) {
+                            return {
+                                opacity: 1,
+                                color: 'black',
+                                weight: 1.0,
+                                fillOpacity: 0.7,
+                                fillColor: '#bd0026'
+                            }
+                        }
+                    },
+                    onEachFeature: function (feature, layer) {
+                        var popup_content =
+                            "Kecamatan: " + feature.properties.WADMKC + "<br>" +
+                            "Jumlah Penduduk: " + feature.properties.Penduduk;
+                        layer.bindPopup(popup_content);
+
+                        layer.on({
+                            mouseover: function (e) {
+                                layer.bindTooltip(feature.properties.WADMKC, {
+                                    direction: "auto",
+                                    sticky: true
+                                }).openTooltip(e.latlng);
+                            }
+                        });
+                    }
+                });
+
+                $.getJSON("data/bataskecamatan.geojson", function (data) {
+                    bataskecamatan.addData(data);
+                    map.addLayer(bataskecamatan);
+                });
+
+                // ================= LAYER CONTROL =================
+                var baseMaps = {
+                    "OpenStreetMap": basemap,
+                };
+
+                var overlayMaps = {
+                    "Toponimi": toponimi,
+                    "Jalan": jalan,
+                    "Jumlah Penduduk": bataskecamatan,
+                };
+
+                var controllayer = L.control.layers(baseMaps, overlayMaps);
+                controllayer.addTo(map);
+            });
+    </script>
+</body>
+
+</html>
